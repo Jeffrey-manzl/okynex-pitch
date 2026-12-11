@@ -555,3 +555,10 @@ html.print .grain { display: none; }
 
 /* close: the positioning line */
 .s-end .end-p b { color: var(--highlight); }
+
+/* the storm shakes as the phones go crazy; it stops at the freeze */
+@keyframes quake { 0% { transform: translate(2px, -1px); } 33% { transform: translate(-2px, 2px); } 66% { transform: translate(1px, -2px); } 100% { transform: translate(-1px, 1px); } }
+@keyframes quake2 { 0% { transform: translate(5px, -3px) rotate(0.15deg); } 33% { transform: translate(-6px, 4px) rotate(-0.2deg); } 66% { transform: translate(3px, -5px); } 100% { transform: translate(-4px, 3px) rotate(0.1deg); } }
+.s-night.quake .storm { animation: quake 0.11s steps(2) infinite; }
+.s-night.quake2 .storm { animation: quake2 0.08s steps(2) infinite; }
+.s-night:has(.hush.on) .storm, .s-night:has(.dive.on) .storm { animation: none; }

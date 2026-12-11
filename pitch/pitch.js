@@ -30,6 +30,34 @@
   const SOUND = (() => {
     const q = location.search, off = print || mode !== "main" || /nosound/.test(q), debug = /sounddebug/.test(q);
     let ctx = null, master = null, bus = null, noise = null, muted = false;
+    let chaosOn = false, chaosT = 0, custom = null;
+    const pending = new Set(), customLive = new Set();
+    // shortcut: an optional local recording (sounds/notify.m4a|mp3|wav) replaces the synthesized chime; it is never published, upload it nowhere
+    function loadCustom() {
+      const names = ["sounds/notify.m4a", "sounds/notify.mp3", "sounds/notify.wav"];
+      const tryNext = (k) => {
+        if (k >= names.length) return;
+        const a = new Audio();
+        a.preload = "auto";
+        a.oncanplaythrough = () => { custom = a; a.oncanplaythrough = null; };
+        a.onerror = () => tryNext(k + 1);
+        a.src = names[k];
+      };
+      tryNext(0);
+    }
+    function playCustom(ms, gain) {
+      const id = setTimeout(() => {
+        pending.delete(id);
+        if (!on() || !custom) return;
+        const a = custom.cloneNode();
+        a.volume = Math.min(1, gain * 2.2);
+        a.playbackRate = 0.96 + Math.random() * 0.08;
+        customLive.add(a);
+        a.onended = () => customLive.delete(a);
+        a.play().catch(() => customLive.delete(a));
+      }, Math.max(0, ms));
+      pending.add(id);
+    }
     const live = new Set();
     const log = (name, ms) => { if (debug) (window.__sound ||= []).push({ name, ms: Math.round(ms), t: Math.round(performance.now()) }); };
     function arm() {
@@ -37,14 +65,15 @@
       if (!ctx) {
         ctx = new AudioContext();
         const comp = ctx.createDynamicsCompressor();
-        comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+        comp.threshold.value = -20; comp.knee.value = 10; comp.ratio.value = 6; comp.attack.value = 0.004; comp.release.value = 0.2;
         master = ctx.createGain();
-        master.gain.value = 0.9;
+        master.gain.value = 1;
         master.connect(comp).connect(ctx.destination);
         noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
         const d = noise.getChannelData(0);
         for (let n = 0; n < d.length; n++) d[n] = Math.random() * 2 - 1;
         newBus();
+        loadCustom();
         if (/soundcheck/.test(q)) setTimeout(check, 400);
       }
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
@@ -65,6 +94,49 @@
           const o = ctx.createOscillator(), e = ctx.createGain();
           o.frequency.value = hz; env(e, t, gain * g, 0.004, dec); o.connect(e).connect(dest); run(o, t, t + dec + 0.05);
         }
+      },
+      tri(ms, gain = 0.3, p = 0, base = 1568) { // a glassy three-note phone chime, synthesized (not any vendor's recording)
+        log("tri", ms); if (!on()) return;
+        if (custom) return playCustom(ms, gain);
+        const t = at(ms), dest = pan(p);
+        [base, base * 1.26, base * 1.5].forEach((f, k) => {
+          const s0 = t + k * 0.075;
+          for (const [hz, g, dec] of [[f, 1, 0.36], [f * 2, 0.22, 0.18], [f * 3.01, 0.07, 0.1]]) {
+            const o = ctx.createOscillator(), e = ctx.createGain();
+            o.frequency.value = hz; env(e, s0, gain * g, 0.003, dec); o.connect(e).connect(dest); run(o, s0, s0 + dec + 0.05);
+          }
+        });
+      },
+      pop(ms, gain = 0.3, p = 0) { // a short messenger pop: a sine falling an octave in 70 ms
+        log("pop", ms); if (!on()) return;
+        const t = at(ms), o = ctx.createOscillator(), e = ctx.createGain();
+        o.frequency.setValueAtTime(1900 + Math.random() * 500, t); o.frequency.exponentialRampToValueAtTime(950, t + 0.07);
+        env(e, t, gain, 0.002, 0.11); o.connect(e).connect(pan(p)); run(o, t, t + 0.16);
+      },
+      vibrate(ms, dur = 900, gain = 0.4, hz = 160) { // a phone motor rattling on a wooden table: sawtooth chopped at ~30 Hz plus a band-passed rattle
+        log("vibrate", ms); if (!on()) return;
+        const t = at(ms), d = dur / 1000, o = ctx.createOscillator(), am = ctx.createOscillator(), amg = ctx.createGain(), vca = ctx.createGain();
+        const lp = ctx.createBiquadFilter(), e = ctx.createGain(), n = noiseSrc(), bp = ctx.createBiquadFilter(), ne = ctx.createGain();
+        o.type = "sawtooth"; o.frequency.value = hz; am.type = "square"; am.frequency.value = 27 + Math.random() * 7;
+        amg.gain.value = 0.5; vca.gain.value = 0.5; am.connect(amg).connect(vca.gain);
+        lp.type = "lowpass"; lp.frequency.value = 650; bp.type = "bandpass"; bp.frequency.value = 2300; bp.Q.value = 2.5; ne.gain.value = 0.35;
+        e.gain.setValueAtTime(0.0001, t); e.gain.exponentialRampToValueAtTime(gain, t + 0.03); e.gain.setValueAtTime(gain, t + d - 0.06); e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+        o.connect(lp).connect(vca); n.connect(bp).connect(ne).connect(vca); vca.connect(e).connect(pan(Math.random() * 1.2 - 0.6));
+        run(o, t, t + d + 0.05); run(am, t, t + d + 0.05); run(n, t, t + d + 0.05);
+      },
+      chaos(ms) { // keeps every phone going, chime after chime, until the next cut
+        log("chaos", ms); if (!on()) return;
+        const tones = [1568, 1319, 1760, 1397, 1175];
+        const fire = () => {
+          if (!chaosOn || !on()) return;
+          const r = Math.random(), p = Math.random() * 1.6 - 0.8;
+          if (r < 0.5) api.tri(0, 0.34 + Math.random() * 0.12, p, tones[Math.floor(Math.random() * tones.length)]);
+          else if (r < 0.8) api.pop(0, 0.36, p);
+          else api.vibrate(0, 450 + Math.random() * 450, 0.42, 140 + Math.random() * 60);
+          chaosT = setTimeout(fire, 70 + Math.random() * 230);
+        };
+        chaosOn = true;
+        chaosT = setTimeout(fire, Math.max(0, ms));
       },
       buzz(ms, gain = 0.32) { // a phone vibrating on a table: two pulses of low sawtooth plus a band-passed rattle
         log("buzz", ms); if (!on()) return;
@@ -120,6 +192,9 @@
         o.frequency.value = 2200; env(e, t, 0.05, 0.002, 0.04); o.connect(e).connect(bus); run(o, t, t + 0.08);
       },
       stop() { // the hard cut: fade the current bus in ~40 ms, stop everything on it, start a fresh bus
+        chaosOn = false; clearTimeout(chaosT);
+        pending.forEach((id) => clearTimeout(id)); pending.clear();
+        customLive.forEach((a) => a.pause()); customLive.clear();
         if (!ctx) return;
         log("stop", 0);
         const now = ctx.currentTime, old = bus;
@@ -133,7 +208,7 @@
       status() { return off ? "off" : muted ? "muted" : !ctx || ctx.state !== "running" ? "not armed (press a key in the deck window)" : "on"; },
     };
     function check() { // every cue once, so the room speakers can be tested
-      api.buzz(0); [1319, 1047, 1568].forEach((f, k) => api.bing(1200 + k * 260, f, 0.35, k - 1));
+      api.buzz(0); api.vibrate(700, 800, 0.42); [1568, 1319, 1760].forEach((f, k) => api.tri(1700 + k * 330, 0.4, k - 1, f)); api.pop(2900, 0.4);
       api.drone(2400, 1800, 0.2, 2600); api.whoosh(5400); [6800, 7000, 7200].forEach((ms) => api.tinkle(ms));
       api.sub(8000); api.shimmer(9400); api.tick(11200);
     }
@@ -278,24 +353,33 @@
         const px = ph.offsetLeft + ph.offsetWidth / 2, py = ph.offsetTop;
         const count = q(".unread b"), t0 = performance.now() + 400;
         const tick = (now) => {
-          if (!film || film.s !== s) return void (count.textContent = "143");
-          count.textContent = String(Math.round(143 * Math.min(1, Math.max(0, (now - t0) / 4400)) ** 0.7));
-          if (now - t0 < 4400) requestAnimationFrame(tick);
+          if (!film || film.s !== s) return void (count.textContent = "999+");
+          const u = Math.min(1, Math.max(0, (now - t0) / 5600));
+          count.textContent = u >= 1 ? "999+" : String(Math.round(999 * u ** 2.2));
+          if (u < 1) requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
-        // a bing per card as it flies in, buzzes between, louder as the counter climbs; a drone builds under it
-        const pitch = [1319, 1047, 1568, 1175, 1760, 988];
-        SOUND.drone(0, 5200);
-        s.querySelectorAll(".nc").forEach((c, n) => {
-          SOUND.bing(480 + n * 230, pitch[(n * 5) % 6], 0.2 + n * 0.022, Math.random() * 1.2 - 0.6);
-          if (n % 4 === 2) SOUND.buzz(560 + n * 230, 0.24 + n * 0.01);
+        // the phones go crazy: 64 chimes and pops, ever faster and louder, four phones vibrating, a drone underneath, then chaos until the cut
+        const tones = [1568, 1319, 1760, 1397, 1175];
+        SOUND.drone(0, 5600, 0.26);
+        for (let k = 0; k < 64; k++) {
+          const u = k / 63, ms = 380 + 5400 * (1 - (1 - u) ** 2.2), g = 0.18 + 0.34 * u, p = Math.random() * 1.6 - 0.8;
+          if (k % 3 === 1) SOUND.pop(ms + 40, g * 0.9, -p); else SOUND.tri(ms, g, p, tones[k % 5]);
+        }
+        [[300, 158], [1400, 182], [2600, 146], [3600, 196]].forEach(([start, hz], ph) => {
+          for (let ms = start; ms < 6200; ms += 650 + ph * 90) SOUND.vibrate(ms, 480, 0.3 + (ms / 6200) * 0.25, hz);
         });
+        SOUND.chaos(6200);
+        s.classList.remove("quake", "quake2");
+        setTimeout(() => { if (film && film.s === s) s.classList.add("quake"); }, 3000);
+        setTimeout(() => { if (film && film.s === s) s.classList.add("quake2"); }, 5000);
+        const cards = [...s.querySelectorAll(".nc")], last = Math.max(1, cards.length - 1);
         return [
           t(q(".kick"), "opacity", [[200, 0], [1000, 1]]),
           t(q(".phone-d .glow"), "opacity", [[0, 0], [300, 1]]),
           t(q(".unread"), "opacity", [[300, 0], [800, 1]]),
           ...[...s.querySelectorAll(".nc")].flatMap((c, n) => {
-            const at = 400 + n * 230, dx = px - (c.offsetLeft + 220), dy = py - (c.offsetTop + 52), r = c.dataset.r;
+            const at = 400 + 4400 * (1 - (1 - n / last) ** 2), dx = px - (c.offsetLeft + 220), dy = py - (c.offsetTop + 52), r = c.dataset.r;
             return [
               t(c, "transform", [[at, `translate(${dx}px, ${dy}px) scale(0.15) rotate(0deg)`, OUT], [at + 1000, `translate(0px, 0px) scale(1) rotate(${r}deg)`]]),
               t(c, "opacity", [[at, 0], [at + 150, 1]]),
