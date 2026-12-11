@@ -32,26 +32,26 @@
     let ctx = null, master = null, bus = null, noise = null, muted = false;
     let chaosOn = false, chaosT = 0, custom = null;
     const pending = new Set(), customLive = new Set();
-    // shortcut: an optional local recording (sounds/notify.m4a|mp3|wav) replaces the synthesized chime; it is never published, upload it nowhere
+    // shortcut: local-only tones in sounds/ (the presenter's own copies of the Mac's iPhone alert tones) replace the synthesized chime;
+    // the folder is never published, so the online deck falls back to the synthesis
+    const customs = [];
     function loadCustom() {
-      const names = ["sounds/notify.m4a", "sounds/notify.mp3", "sounds/notify.wav"];
-      const tryNext = (k) => {
-        if (k >= names.length) return;
+      const files = [["tritone.m4a", 3], ["note.m4a", 1], ["received.m4a", 2], ["ding.m4a", 1], ["notify.m4a", 3], ["notify.mp3", 3], ["notify.wav", 3]];
+      for (const [name, weight] of files) {
         const a = new Audio();
         a.preload = "auto";
-        a.oncanplaythrough = () => { custom = a; a.oncanplaythrough = null; };
-        a.onerror = () => tryNext(k + 1);
-        a.src = names[k];
-      };
-      tryNext(0);
+        a.oncanplaythrough = () => { a.oncanplaythrough = null; for (let k = 0; k < weight; k++) customs.push(a); custom = true; log("tone:" + name, 0); };
+        a.onerror = () => {};
+        a.src = "sounds/" + name;
+      }
     }
     function playCustom(ms, gain) {
       const id = setTimeout(() => {
         pending.delete(id);
-        if (!on() || !custom) return;
-        const a = custom.cloneNode();
-        a.volume = Math.min(1, gain * 2.2);
-        a.playbackRate = 0.96 + Math.random() * 0.08;
+        if (!on() || !customs.length) return;
+        const a = customs[Math.floor(Math.random() * customs.length)].cloneNode();
+        a.volume = Math.min(0.95, gain * 1.9);
+        a.playbackRate = 0.97 + Math.random() * 0.06;
         customLive.add(a);
         a.onended = () => customLive.delete(a);
         a.play().catch(() => customLive.delete(a));
