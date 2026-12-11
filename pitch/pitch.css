@@ -337,3 +337,41 @@ html.pres #deck { display: none; }
 .pv-label { font: 700 15px var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--sage); }
 .pv-notes { overflow: auto; font-size: 24px; line-height: 1.5; }
 .pv-notes mark { background: rgba(255, 217, 59, 0.25); color: var(--highlight); }
+
+/* 12: one university is worth gold */
+.g-grid { position: absolute; left: 104px; right: 104px; top: 262px; bottom: 100px; display: grid; grid-template-columns: 760px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 22px 26px; }
+.s-gold h2 { font-size: 92px; }
+.g-grid > div { position: relative; display: grid; align-content: start; gap: 10px; padding: 22px 28px; border-radius: 28px; background: var(--surface); }
+.g-k { font: 700 26px/1.1 var(--display); letter-spacing: 0.05em; text-transform: uppercase; }
+.g-pain > p:not([class]) { font-size: 26px; line-height: 1.3; font-weight: 600; }
+.g-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.g-chips span { padding: 5px 12px; border-radius: 999px; outline: 1.5px dotted var(--line-strong); outline-offset: -1.5px; font-size: 20px; font-weight: 700; }
+.g-chips .built { background: var(--olive); color: var(--surface); outline: 0; }
+.g-est, .g-proof, .g-note { font-size: 22px; line-height: 1.3; }
+.g-est { color: var(--muted); font-weight: 600; }
+.g-proof { font-weight: 800; }
+.g-grid .g-rev { gap: 14px; background: var(--olive); color: var(--surface); }
+.g-rev .g-k { color: var(--sage); }
+.g-line { display: grid; gap: 6px; }
+.g-line .xl { font-size: 68px; }
+.g-line > span { font-size: 26px; font-weight: 600; }
+.g-rev .g-note { color: rgba(247, 234, 227, 0.85); }
+.g-tag { margin-left: 10px; padding: 4px 12px; border-radius: 999px; background: var(--neutral); color: var(--coral-text); font: 800 18px/1 var(--sans); letter-spacing: 0; text-transform: none; vertical-align: 3px; }
+.g-grid .g-cac { outline: 2px dotted var(--line-strong); outline-offset: -2px; background: transparent; }
+.g-cac-in { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 24px; }
+.g-cac-in .xl { font-size: 68px; white-space: nowrap; }
+.g-cac-in p { font-size: 22px; line-height: 1.4; font-weight: 600; }
+.g-cac .g-note { font-weight: 800; }
+.g-grid .g-loop { background: var(--ink); color: var(--surface); }
+.g-loop .g-k { color: var(--sage); }
+.loop { display: grid; grid-template-columns: repeat(3, 1fr); gap: 38px; counter-reset: lp; }
+.loop li { position: relative; display: grid; align-items: center; min-height: 70px; padding: 10px 18px; border-radius: 20px; background: rgba(247, 234, 227, 0.1); font-size: 23px; line-height: 1.2; font-weight: 700; animation: lit 4.5s var(--ease) infinite; }
+.loop li:nth-child(2) { animation-delay: 1.5s; }
+.loop li:nth-child(3) { animation-delay: 3s; }
+.loop li:not(:last-child)::after { content: ""; position: absolute; right: -30px; top: 50%; width: 20px; height: 20px; margin-top: -10px; border: solid var(--pink); border-width: 3px 3px 0 0; transform: rotate(45deg); }
+@keyframes lit { 0%, 30% { background: var(--pink); color: var(--ink); } 34%, 100% { background: rgba(247, 234, 227, 0.1); color: var(--surface); } }
+.loop-back { position: relative; margin: -2px 0 0; padding: 14px 0 0; border: 3px solid var(--pink); border-top: 0; border-radius: 0 0 22px 22px; height: 26px; text-align: center; font-size: 21px; font-weight: 700; color: var(--pink); }
+.loop-back { height: auto; padding: 0 0 6px; margin: 0 9% 0; }
+.g-key { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin-top: 4px; font-size: 24px; font-weight: 700; }
+.g-key .xl { font-size: 46px; color: var(--highlight); }
+html.still .loop li:first-child { background: var(--pink); color: var(--ink); }
