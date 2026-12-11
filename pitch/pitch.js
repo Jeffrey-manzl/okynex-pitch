@@ -63,6 +63,25 @@
   /* live loops on the solution and the build-measure-learn slides */
   const ping = (el, cls = "ping") => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
   const hooks = {
+    "s-night"(s) {
+      if (quiet) return;
+      const c = s.querySelector(".dust"), x = c.getContext("2d");
+      const motes = Array.from({ length: 70 }, () => ({ x: Math.random() * c.width, y: Math.random() * c.height, v: 0.03 + Math.random() * 0.12, r: 0.4 + Math.random() * 1.1, a: 0.25 + Math.random() * 0.6, p: Math.random() * 6.28 }));
+      x.fillStyle = "#FFE2B8";
+      let raf = 0;
+      const tick = (now) => {
+        x.clearRect(0, 0, c.width, c.height);
+        for (const m of motes) {
+          m.y = (m.y + m.v) % c.height;
+          m.x += Math.sin(now / 2400 + m.p) * 0.08;
+          x.globalAlpha = m.a * (0.55 + 0.45 * Math.sin(now / 1100 + m.p));
+          x.beginPath(); x.arc(m.x, m.y, m.r, 0, 6.283); x.fill();
+        }
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+      return () => cancelAnimationFrame(raf);
+    },
     "s-sol"(s) {
       const duo = s.querySelector(".duo"), phone = duo.querySelector(".phone");
       const cell = duo.querySelector('[data-live="cell"]'), chip = duo.querySelector('[data-live="chip"]'), notes = duo.querySelector('[data-live="notes"]');
@@ -108,62 +127,145 @@
     for (const key in hooks) if (s.classList.contains(key)) stop = hooks[key](s) || null;
   }
 
-  /* cold open: a 15 s title sequence over the final frame; each element gets one animation per property, filled both ways */
-  const FILM = 15000;
+  /* films: some slides play a timed beat when entered forward (step 0) or advanced (step n). Each element gets one
+     animation per property, filled both ways; CSS holds every beat's end state, so cancelling a film snaps to it. */
+  const OUT = "cubic-bezier(0.16, 1, 0.3, 1)", INOUT = "cubic-bezier(0.65, 0, 0.35, 1)", FALL = "cubic-bezier(0.5, 0, 0.9, 0.45)";
   let film = null;
-  function track(el, prop, stops, extra) {
-    const kf = stops.map(([ms, v, ease]) => ({ offset: ms / FILM, [prop]: v, easing: ease || "linear" }));
+  const timeline = (T) => (el, prop, stops, extra) => {
+    const kf = stops.map(([ms, v, ease]) => ({ offset: ms / T, [prop]: v, easing: ease || "linear" }));
     if (stops[0][0] > 0) kf.unshift({ offset: 0, [prop]: stops[0][1] });
-    if (stops[stops.length - 1][0] < FILM) kf.push({ offset: 1, [prop]: stops[stops.length - 1][1] });
-    return el.animate(kf, { duration: FILM, fill: "both", ...extra });
-  }
-  function filmPlay(s) {
-    const q = (sel) => s.querySelector(sel), k = deck.getBoundingClientRect().width / W;
-    const OUT = "cubic-bezier(0.16, 1, 0.3, 1)", INOUT = "cubic-bezier(0.65, 0, 0.35, 1)";
-    // where the folded falcon has to land: the O of the wordmark, measured before anything moves
-    const bird = q(".bird"), pill = q(".b-pill").getBoundingClientRect(), o = q(".wm-o").getBoundingClientRect(), b = bird.getBoundingClientRect();
-    const sc = o.width / pill.width;
-    const tx = (o.left - b.left - (pill.left - b.left) * sc) / k, ty = (o.top - b.top - (pill.top - b.top) * sc) / k;
-    const fold = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${sc.toFixed(4)})`;
-    const dive = "translate(-1226px, -1028px) scale(0.55)";
-    const a = [
-      ...[q(".lb-t"), q(".lb-b")].map((el) => track(el, "transform", [[0, "scaleY(0)", OUT], [1000, "scaleY(1)"], [11300, "scaleY(1)", INOUT], [12500, "scaleY(0)"]])),
-      track(q(".grain"), "opacity", [[0, 0], [1600, 0.09], [11300, 0.09], [12600, 0]]),
-      track(q(".vig"), "opacity", [[0, 0], [1600, 0.95, "ease-in-out"], [4500, 0.65, "ease-in-out"], [7500, 0.95, "ease-in-out"], [10500, 0.7, "ease-in-out"], [12600, 0.55]]),
-      track(q(".cut"), "transform", [[900, "rotate(40deg) scaleX(0)", OUT], [1700, "rotate(40deg) scaleX(1)"]]),
-      track(q(".cut"), "opacity", [[900, 0], [1000, 0.9], [2600, 0.9], [3600, 0]]),
-      track(q(".speed"), "opacity", [[1200, 0], [1700, 1], [3800, 1], [5200, 0.45], [11300, 0.45], [12600, 1]]),
-      track(bird, "transform", [[1400, dive, OUT], [3600, "none"], [9900, "none", INOUT], [11100, fold]]),
-      track(bird, "filter", [[1400, "blur(14px)", OUT], [3200, "blur(0px)"]]),
-      track(bird, "opacity", [[1400, 0], [1700, 1], [11100, 1], [11450, 0]]),
-      track(q(".b-pill"), "opacity", [[9100, 0, "ease-out"], [9700, 1]]),
-      track(q(".b-fal"), "opacity", [[9500, 1, "ease-out"], [10000, 0]]),
-      ...[...s.querySelectorAll(".open-h .w")].flatMap((w, n) => [
-        track(w, "opacity", [[3900 + n * 210, 0, "ease-out"], [4700 + n * 210, 1]]),
-        track(w, "transform", [[3900 + n * 210, "translateY(34px)", OUT], [4900 + n * 210, "none"]]),
-      ]),
-      track(q(".open-p"), "opacity", [[7300, 0, "ease-out"], [8500, 1]]),
-      track(q(".open-p"), "transform", [[7300, "translateY(18px)", OUT], [8700, "none"]]),
-      track(q(".wm-o"), "opacity", [[11050, 0], [11400, 1]]),
-      ...[...s.querySelectorAll(".wl")].flatMap((l, n) => [
-        track(l, "opacity", [[11300 + n * 140, 0, "ease-out"], [11800 + n * 140, 1]]),
-        track(l, "transform", [[11300 + n * 140, "translateY(70px)", OUT], [12000 + n * 140, "none"]]),
-      ]),
-      track(q(".kick"), "opacity", [[0, 0.5], [11300, 0.5], [12500, 1]]),
-      track(q(".tagline"), "opacity", [[12500, 0, "ease-out"], [13100, 1]]),
-      track(q(".tagline"), "transform", [[12500, "translateY(14px) scale(1.06)", OUT], [13400, "none"]]),
-      track(q(".purpose"), "opacity", [[13500, 0, "ease-in-out"], [14800, 1]]),
-      track(q(".pn"), "opacity", [[12500, 0], [13300, 1]]),
-      track(s, "opacity", [[12500, 0], [13300, 1]], { pseudoElement: "::after" }),
-    ];
-    s.classList.add("filming");
-    a[0].onfinish = () => { if (film && film.a === a) filmStop(); };
-    film = { s, a };
+    if (stops[stops.length - 1][0] < T) kf.push({ offset: 1, [prop]: stops[stops.length - 1][1] });
+    return el.animate(kf, { duration: T, fill: "both", ...extra });
+  };
+  // an element's box in stage pixels, whatever the current scale
+  const box = (el) => {
+    const d = deck.getBoundingClientRect(), r = el.getBoundingClientRect(), k = d.width / W;
+    return { x: (r.left - d.left) / k, y: (r.top - d.top) / k, w: r.width / k, h: r.height / k };
+  };
+  // transform (origin 0 0) that puts box `from` (inside element box `el`) onto box `to`
+  const flip = (el, from, to) => {
+    const sc = to.w / from.w;
+    return `translate(${(to.x - el.x - (from.x - el.x) * sc).toFixed(1)}px, ${(to.y - el.y - (from.y - el.y) * sc).toFixed(1)}px) scale(${sc.toFixed(4)})`;
+  };
+  const DIVE = "translate(-1226px, -1028px) scale(0.55)";
+  const FILMS = {
+    "s-night": {
+      1(s) { // the storm
+        const t = timeline(6200), q = (x) => s.querySelector(x), ph = q(".phone-d");
+        const px = ph.offsetLeft + ph.offsetWidth / 2, py = ph.offsetTop;
+        const count = q(".unread b"), t0 = performance.now() + 400;
+        const tick = (now) => {
+          if (!film || film.s !== s) return void (count.textContent = "143");
+          count.textContent = String(Math.round(143 * Math.min(1, Math.max(0, (now - t0) / 4400)) ** 0.7));
+          if (now - t0 < 4400) requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+        return [
+          t(q(".kick"), "opacity", [[200, 0], [1000, 1]]),
+          t(q(".phone-d .glow"), "opacity", [[0, 0], [300, 1]]),
+          t(q(".unread"), "opacity", [[300, 0], [800, 1]]),
+          ...[...s.querySelectorAll(".nc")].flatMap((c, n) => {
+            const at = 400 + n * 230, dx = px - (c.offsetLeft + 220), dy = py - (c.offsetTop + 52), r = c.dataset.r;
+            return [
+              t(c, "transform", [[at, `translate(${dx}px, ${dy}px) scale(0.15) rotate(0deg)`, OUT], [at + 1000, `translate(0px, 0px) scale(1) rotate(${r}deg)`]]),
+              t(c, "opacity", [[at, 0], [at + 150, 1]]),
+            ];
+          }),
+          ...[...s.querySelectorAll(".story p")].flatMap((p, n) => [
+            t(p, "opacity", [[900 + n * 1900, 0, "ease-out"], [1800 + n * 1900, 1]]),
+            t(p, "transform", [[900 + n * 1900, "translateY(16px)", OUT], [1900 + n * 1900, "none"]]),
+          ]),
+        ];
+      },
+      2(s) { // freeze, silence, one line
+        const t = timeline(3000), q = (x) => s.querySelector(x);
+        return [
+          t(q(".pile"), "opacity", [[0, 1, "ease-in-out"], [1400, 0.2]]),
+          t(q(".pile"), "filter", [[0, "blur(0px)", "ease-in-out"], [1400, "blur(2px)"]]),
+          t(q(".room"), "opacity", [[0, 1, "ease-in-out"], [1400, 0.3]]),
+          t(q(".story"), "opacity", [[0, 1], [700, 0]]),
+          t(q(".unread"), "opacity", [[0, 1], [700, 0]]),
+          t(q(".hush"), "opacity", [[1000, 0, "ease-out"], [2400, 1]]),
+          t(q(".hush p"), "transform", [[1000, "scale(1.04)", OUT], [3000, "none"]]),
+        ];
+      },
+      3(s) { // the falcon slices through the frozen chaos
+        const t = timeline(7000), q = (x) => s.querySelector(x), bird = q(".bird");
+        const cos = Math.cos(Math.PI * 40 / 180), sin = Math.sin(Math.PI * 40 / 180);
+        return [
+          t(q(".hush"), "opacity", [[0, 1], [500, 0]]),
+          t(q(".room"), "opacity", [[0, 0.3, "ease-out"], [1600, 0]]),
+          t(q(".storm"), "opacity", [[0, 1], [4300, 1], [4500, 0]]),
+          t(q(".pile"), "opacity", [[0, 0.2], [900, 0.2, "ease-out"], [1200, 0.95]]),
+          t(q(".pile"), "filter", [[900, "blur(2px)"], [1200, "blur(0px)"]]),
+          t(q(".d1"), "opacity", [[2700, 0, "ease-out"], [3500, 1]]),
+          t(q(".cut"), "transform", [[1000, "rotate(40deg) scaleX(0)", OUT], [1600, "rotate(40deg) scaleX(1)"]]),
+          t(q(".cut"), "opacity", [[1000, 0], [1100, 0.9], [2300, 0.9], [3100, 0]]),
+          t(q(".speed"), "opacity", [[1000, 0], [1500, 1], [3600, 1], [5000, 0.45]]),
+          t(bird, "transform", [[1100, DIVE, OUT], [2900, "none"]]),
+          t(bird, "filter", [[1100, "blur(14px)", OUT], [2700, "blur(0px)"]]),
+          t(bird, "opacity", [[1100, 0], [1300, 1]]),
+          ...[...s.querySelectorAll(".nc")].flatMap((c) => {
+            // cards on the falcon's path break first, the rest follow like a shock wave
+            const along = (c.offsetLeft + 220 - 325) * cos + (c.offsetTop + 52) * sin, at = 1150 + Math.max(0, Math.min(1, along / 1500)) * 1500;
+            const [a, b] = c.querySelectorAll(".h");
+            return [
+              t(a, "transform", [[at, "translate(0px, 0px) rotate(0deg)", OUT], [at + 160, "translate(-22px, -12px) rotate(-4deg)", FALL], [at + 1500, "translate(-60px, 1150px) rotate(-30deg)"]]),
+              t(b, "transform", [[at, "translate(0px, 0px) rotate(0deg)", OUT], [at + 160, "translate(22px, 12px) rotate(4deg)", FALL], [at + 1500, "translate(90px, 1200px) rotate(26deg)"]]),
+              t(a, "opacity", [[at + 900, 1], [at + 1500, 0]]),
+              t(b, "opacity", [[at + 900, 1], [at + 1500, 0]]),
+            ];
+          }),
+          t(q(".d2"), "opacity", [[4300, 0, "ease-out"], [5400, 1]]),
+          t(q(".d2"), "transform", [[4300, "translateY(16px)", OUT], [5600, "none"]]),
+        ];
+      },
+    },
+    "s-logo": {
+      0(s) { // the falcon folds into the pill, becomes the O, the wordmark assembles, one light sweep
+        const t = timeline(5600), q = (x) => s.querySelector(x), bird = q(".bird");
+        const fold = flip(box(bird), box(q(".b-pill")), box(q(".wm-o")));
+        return [
+          t(bird, "opacity", [[0, 1], [2700, 1], [3000, 0]]),
+          t(q(".b-pill"), "opacity", [[500, 0, "ease-out"], [1100, 1]]),
+          t(q(".b-fal"), "opacity", [[900, 1, "ease-out"], [1400, 0]]),
+          t(bird, "transform", [[1400, "none", INOUT], [2750, fold]]),
+          t(q(".wm-o"), "opacity", [[2650, 0], [3000, 1]]),
+          ...[...s.querySelectorAll(".wl")].flatMap((l, n) => [
+            t(l, "opacity", [[2800 + n * 150, 0, "ease-out"], [3300 + n * 150, 1]]),
+            t(l, "transform", [[2800 + n * 150, "translateY(110px)", OUT], [3600 + n * 150, "none"]]),
+          ]),
+          t(q(".sweep"), "transform", [[4100, "translateX(0px)", INOUT], [5500, "translateX(2900px)"]]),
+        ];
+      },
+    },
+    "s-tag": {
+      0(s) { // the wordmark rises from its big centred spot; tagline and purpose land
+        const t = timeline(3800), q = (x) => s.querySelector(x), wm = q(".wm-mid"), b = box(wm);
+        const from = flip(b, b, { x: 280, y: 360.4, w: 1360, h: 359 });
+        return [
+          t(wm, "transform", [[0, from, INOUT], [1300, "none"]]),
+          t(q(".tagline"), "opacity", [[1100, 0, "ease-out"], [1800, 1]]),
+          t(q(".tagline"), "transform", [[1100, "translateY(14px) scale(1.06)", OUT], [2100, "none"]]),
+          t(q(".purpose"), "opacity", [[2200, 0, "ease-in-out"], [3500, 1]]),
+          t(q(".kick"), "opacity", [[2400, 0], [3200, 1]]),
+          t(q(".pn"), "opacity", [[2400, 0], [3200, 1]]),
+          t(s, "opacity", [[2400, 0], [3200, 1]], { pseudoElement: "::after" }),
+        ];
+      },
+    },
+  };
+  function filmPlay(s, step) {
+    const key = Object.keys(FILMS).find((c) => s.classList.contains(c)), f = key && FILMS[key][step];
+    if (!f) return;
+    film = { s, a: [] };
+    const a = f(s);
+    film.a = a;
+    Promise.all(a.map((x) => x.finished)).then(() => { if (film && film.a === a) filmStop(); }, () => {});
   }
   function filmStop() {
     if (!film) return;
     film.a.forEach((x) => x.cancel());
-    film.s.classList.remove("filming");
     film = null;
   }
   function filmSkip() {
@@ -194,7 +296,8 @@
     anims.forEach((a) => a.finish());
     anims = [];
     const prev = slides[i], next = slides[n], token = ++seq, moved = n !== i || !next.classList.contains("cur");
-    const opening = !quiet && !moved && n === 0 && i === 0 && step === 0 && b === 1;
+    const plays = !quiet && (moved ? n === i + 1 && b === 0 : b === step + 1);
+    const cut = moved && (n > i ? next.hasAttribute("data-cut") : prev.hasAttribute("data-cut"));
     filmStop();
     if (moved) {
       if (stop) stop();
@@ -202,14 +305,15 @@
       reset(next);
       prev.classList.remove("cur");
       next.classList.add("cur");
-      if (animate && !quiet && prev !== next) wipe(next, prev, n > i ? 1 : -1);
+      if (animate && !quiet && prev !== next && !cut) wipe(next, prev, n > i ? 1 : -1);
     }
     i = n;
     step = b;
-    const run = () => { if (token !== seq) return; apply(next, step); if (moved) enter(next); if (opening) filmPlay(next); };
-    if (moved && !quiet) setTimeout(run, 40); else run();
+    const run = () => { if (token !== seq) return; apply(next, step); if (moved) enter(next); if (plays) filmPlay(next, step); };
+    if (moved && !quiet && !cut) setTimeout(run, 40); else run();
     deck.style.setProperty("--p", (i + 1) / slides.length);
     document.querySelector("#prog i").style.setProperty("--p", (i + 1) / slides.length);
+    document.getElementById("prog").hidden = next.hasAttribute("data-bare");
     if (mode === "main") {
       history.replaceState(null, "", "#" + (i + 1) + (step ? "." + step : ""));
       notesPane();
